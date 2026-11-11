@@ -183,7 +183,7 @@
       "anchors": [
         {
           "file": "lib/components/shared-components/ControlAppBar.svelte",
-          "match": "\\sdata-testid=\"control-bar\"",
+          "match": "\\s(?:data-testid|id)=\"control-bar\"",
           "means": "control bar wrapper id"
         },
         {
