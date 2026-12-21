@@ -1,5 +1,5 @@
 {
-  "checkedAgainst": "v3.4.2",
+  "checkedAgainst": "v4.0.0",
   "upstreamRoot": "web/src",
   "hooks": [
     {
