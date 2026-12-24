@@ -12,6 +12,73 @@ Paste into **Administration > Settings > Theme > Custom CSS**:
 
 Served by GitHub Pages: the URL never changes and updates go live about a minute after each push. Browsers may cache the file for up to 10 minutes, so hard-refresh (Ctrl+F5) to see changes sooner.
 
+## Immich 4: the `@import` is blocked until you allow it
+
+Immich 4 turns on a Content Security Policy by default (in 3.x it was off). It only allows styles from your own server, so the `@import` above is silently ignored and Immich looks unstyled. The browser console (F12) shows:
+
+```
+Loading the stylesheet 'https://gerardumbert.github.io/immich-css/custom.css' violates the following Content Security Policy directive: "style-src 'self' ...
+```
+
+Pick one of these:
+
+- **Allow this one host** (below). You keep the automatic updates.
+- **Paste the whole of [`custom.css`](custom.css)** into the Custom CSS box instead of the `@import`. Nothing to change on the server, but you have to paste it again to get updates.
+- **Set `IMMICH_HELMET_FILE=false`.** Quickest, but it turns off all of Immich's security headers, so it is not recommended.
+
+### Allow this one host
+
+Make a copy of Immich's policy file with `https://gerardumbert.github.io` added to `style-src`, then point `IMMICH_HELMET_FILE` at the copy.
+
+1. Create the copy. Replace `immich` with your server container's name, and `/path/to/folder` with a folder on the host that the container can read.
+
+   ```bash
+   docker exec immich cat /app/immich/server/helmet.json \
+     | sed 's#"style-src": \[#&"https://gerardumbert.github.io", #' > /path/to/folder/helmet.json
+   grep '"style-src"' /path/to/folder/helmet.json   # must show the host
+   ```
+
+   `/app/immich/server/helmet.json` is the path in the imagegenius image. In other images, find the file first.
+
+2. Set the variable `IMMICH_HELMET_FILE` to the file's path **inside the container**, then recreate the container. Create the file before setting the variable: Immich does not start if the file is missing.
+   - **Unraid (imagegenius template):** save the file in the folder mapped to `/config`, then add a variable with key `IMMICH_HELMET_FILE` and value `/config/helmet.json`, and click Apply.
+   - **Docker Compose:** mount the file, for example `./helmet.json:/config/helmet.json:ro`, and add `IMMICH_HELMET_FILE=/config/helmet.json` to the server's environment.
+
+3. Reload Immich with Ctrl+F5.
+
+This allows stylesheets from that host and nothing else: no scripts. Whoever controls the host controls how your Immich looks, so if you prefer not to depend on it, paste the CSS instead.
+
+### Keeping the copy up to date (Unraid)
+
+Your copy does not change when Immich changes its own policy. To regenerate it automatically, add this to the User Scripts plugin, scheduled daily. It restarts Immich only when the file changes.
+
+```bash
+#!/bin/bash
+CONTAINER=immich                 # your Immich container
+DEST=/path/to/config/helmet.json # in the folder mapped to /config
+
+TMP=$(mktemp)
+docker exec "$CONTAINER" cat /app/immich/server/helmet.json \
+  | sed 's#"style-src": \[#&"https://gerardumbert.github.io", #' > "$TMP"
+
+# leave the current file alone if anything went wrong
+if ! grep -q 'gerardumbert.github.io' "$TMP"; then
+  echo "Could not generate helmet.json"
+  rm -f "$TMP"
+  exit 1
+fi
+
+if cmp -s "$TMP" "$DEST"; then
+  echo "No changes"
+else
+  cat "$TMP" > "$DEST"
+  chmod 644 "$DEST"
+  echo "helmet.json updated, restarting Immich"
+  docker restart "$CONTAINER"
+fi
+rm -f "$TMP"
+```
+
 ## What it changes
 
 - **Colors.** No pure white or pure black backgrounds anywhere: a soft off-white in light mode and a dark gray in dark mode, including the photo viewer and the page background behind fixed bars.
